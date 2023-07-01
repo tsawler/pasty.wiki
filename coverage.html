@@ -1,0 +1,242 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>pasty: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/tsawler/pasty/pasty.go (100.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package pasty
+
+import (
+        "aidanwoods.dev/go-paseto"
+        "errors"
+        "strings"
+        "time"
+)
+
+// Pasty is the main type for this module. Create a variable of this type
+// by calling the New function.
+type Pasty struct {
+        Options Options
+}
+
+// Options holds the options for our Pasty type.
+type Options struct {
+        PublicKey  paseto.V4AsymmetricPublicKey // The (shareable) public key used for public tokens.
+        SecretKey  paseto.V4AsymmetricSecretKey // the (secret) private key used for public tokens.
+        LocalKey   paseto.V4SymmetricKey        // The key used for local tokens.
+        Purpose    string                       // Must be either local or public.
+        Issuer     string                       // Who issued this token (i.e. example.com).
+        Audience   string                       // Who is the token issued for (i.e. example.com).
+        Identifier string                       // A private identifier for this token.
+}
+
+// New creates a new instance of the Pasty type.
+func New(purpose, issuer, audience, identifier string) (*Pasty, error) <span class="cov8" title="1">{
+        // Generate the keys for our type.
+        secretKey := paseto.NewV4AsymmetricSecretKey()
+        localKey := paseto.NewV4SymmetricKey()
+        publicKey := secretKey.Public()
+
+        options := Options{
+                PublicKey:  publicKey,
+                SecretKey:  secretKey,
+                LocalKey:   localKey,
+                Purpose:    purpose,
+                Issuer:     issuer,
+                Audience:   audience,
+                Identifier: identifier,
+        }
+
+        // Sanity check.
+        if strings.ToLower(purpose) != "local" &amp;&amp; strings.ToLower(purpose) != "public" </span><span class="cov8" title="1">{
+                return nil, errors.New("the Options.Purpose value must be either local or public")
+        }</span>
+
+        // Create an instance of Pasty.
+        <span class="cov8" title="1">p := &amp;Pasty{
+                Options: options,
+        }
+
+        return p, nil</span>
+}
+
+// GenerateToken will create and send back a token, with claims. If the receiver's Purpose
+// parameter is public, it will create a token signed with the paseto.V4AsymmetricSecretKey
+// stored in the receiver as SecretKey. If it is local, it will return a token encrypted with the
+// paseto.V4SymmetricKey stored in the receiver as LocalKey.
+func (p *Pasty) GenerateToken(expires time.Time, claims map[string]any, footer string) (string, error) <span class="cov8" title="1">{
+        token := paseto.NewToken()
+        token.SetIssuedAt(time.Now())
+        token.SetNotBefore(time.Now())
+        token.SetExpiration(expires)
+        token.SetJti(p.Options.Identifier)
+        token.SetIssuer(p.Options.Issuer)
+        token.SetAudience(p.Options.Audience)
+        if len(footer) &gt; 0 </span><span class="cov8" title="1">{
+                token.SetFooter([]byte(footer))
+        }</span>
+
+        <span class="cov8" title="1">for k, v := range claims </span><span class="cov8" title="1">{
+                err := token.Set(k, v)
+                if err != nil </span><span class="cov8" title="1">{
+                        return "", err
+                }</span>
+        }
+
+        <span class="cov8" title="1">var tkn string
+
+        if p.Options.Purpose == "public" </span><span class="cov8" title="1">{
+                tkn = token.V4Sign(p.Options.SecretKey, nil)
+        }</span> else<span class="cov8" title="1"> {
+                tkn = token.V4Encrypt(p.Options.LocalKey, nil)
+        }</span>
+
+        <span class="cov8" title="1">return tkn, nil</span>
+}
+
+// ValidatePublicToken validates a token signed with a secret key.
+// It will also check issuer, audience and identifier (if supplied),
+func (p *Pasty) ValidatePublicToken(tkn string) (bool, error) <span class="cov8" title="1">{
+        parser := paseto.NewParser()
+
+        if p.Options.Issuer != "" </span><span class="cov8" title="1">{
+                parser.AddRule(paseto.IssuedBy(p.Options.Issuer))
+        }</span>
+
+        <span class="cov8" title="1">if p.Options.Audience != "" </span><span class="cov8" title="1">{
+                parser.AddRule(paseto.ForAudience(p.Options.Audience))
+        }</span>
+
+        <span class="cov8" title="1">if p.Options.Identifier != "" </span><span class="cov8" title="1">{
+                parser.AddRule(paseto.IdentifiedBy(p.Options.Identifier))
+        }</span>
+
+        <span class="cov8" title="1">_, err := parser.ParseV4Public(p.Options.PublicKey, tkn, nil)
+        if err != nil </span><span class="cov8" title="1">{
+                return false, err
+        }</span>
+
+        <span class="cov8" title="1">return true, nil</span>
+}
+
+// ValidateLocalToken validates token with the purpose local.
+// It will also check issuer, audience and identifier (if supplied),
+func (p *Pasty) ValidateLocalToken(tkn string) (bool, error) <span class="cov8" title="1">{
+        parser := paseto.NewParser()
+
+        if p.Options.Issuer != "" </span><span class="cov8" title="1">{
+                parser.AddRule(paseto.IssuedBy(p.Options.Issuer))
+        }</span>
+
+        <span class="cov8" title="1">if p.Options.Audience != "" </span><span class="cov8" title="1">{
+                parser.AddRule(paseto.ForAudience(p.Options.Audience))
+        }</span>
+
+        <span class="cov8" title="1">if p.Options.Identifier != "" </span><span class="cov8" title="1">{
+                parser.AddRule(paseto.IdentifiedBy(p.Options.Identifier))
+        }</span>
+
+        <span class="cov8" title="1">_, err := parser.ParseV4Local(p.Options.LocalKey, tkn, nil)
+        if err != nil </span><span class="cov8" title="1">{
+                return false, err
+        }</span>
+
+        <span class="cov8" title="1">return true, nil</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
